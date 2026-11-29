@@ -1,6 +1,6 @@
-# Tally Register
+# Tallying Register
 
-Tally Register is an offline Android app for organizing projects into sections and recording counts against daily, weekly, or monthly reporting periods. Reports, tally history, and templates are stored locally on the device.
+Tallying Register is an offline Android app for organizing projects into sections and recording counts against daily, weekly, or monthly reporting periods. Reports, tally history, and templates are stored locally on the device.
 
 ## Features
 
