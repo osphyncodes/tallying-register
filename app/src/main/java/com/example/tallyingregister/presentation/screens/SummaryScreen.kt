@@ -1,6 +1,5 @@
 package com.example.tallyingregister.presentation.screens
 
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -72,24 +71,24 @@ fun SummaryScreen(
     val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
     val scope = rememberCoroutineScope()
     var exportMenu by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
 
-    fun writeAndShare(uri: android.net.Uri?, fileName: String, mimeType: String, writer: (java.io.OutputStream) -> Unit) {
+    fun writeExport(uri: android.net.Uri?, fileName: String, writer: (java.io.OutputStream) -> Unit) {
         if (uri == null) return
         scope.launch {
+            if (exporting) return@launch
+            exporting = true
             try {
                 withContext(Dispatchers.IO) {
-                    val output = context.contentResolver.openOutputStream(uri)
+                    val output = context.contentResolver.openOutputStream(uri, "w")
                         ?: error("Unable to open the selected export location.")
                     output.use(writer)
                 }
-                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = mimeType
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(Intent.createChooser(shareIntent, "Share $fileName"))
+                viewModel.reportMessage("$fileName saved successfully.")
             } catch (exception: Exception) {
                 viewModel.reportMessage(exception.message ?: "Report export failed.")
+            } finally {
+                exporting = false
             }
         }
     }
@@ -112,7 +111,7 @@ fun SummaryScreen(
         ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
         exportData?.let { data ->
-            writeAndShare(uri, "report.csv", "text/csv") { stream ->
+            writeExport(uri, "report.csv") { stream ->
                 ReportExporter.writeCsv(data, stream)
             }
         }
@@ -121,7 +120,7 @@ fun SummaryScreen(
         ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     ) { uri ->
         exportData?.let {
-            writeAndShare(uri, "report.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") { stream ->
+            writeExport(uri, "report.xlsx") { stream ->
                 ReportExporter.writeXlsx(it, stream)
             }
         }
@@ -130,7 +129,7 @@ fun SummaryScreen(
         ActivityResultContracts.CreateDocument("application/pdf")
     ) { uri ->
         exportData?.let { data ->
-            writeAndShare(uri, "report.pdf", "application/pdf") { stream ->
+            writeExport(uri, "report.pdf") { stream ->
                 ReportExporter.writePdf(data, stream)
             }
         }
@@ -146,7 +145,7 @@ fun SummaryScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { exportMenu = true }, enabled = exportData != null) {
+                    IconButton(onClick = { exportMenu = true }, enabled = exportData != null && !exporting) {
                         Icon(Icons.Default.FileDownload, contentDescription = "Export report")
                     }
                     DropdownMenu(expanded = exportMenu, onDismissRequest = { exportMenu = false }) {

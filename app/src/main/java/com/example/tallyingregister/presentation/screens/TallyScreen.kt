@@ -1,6 +1,7 @@
 package com.example.tallyingregister.presentation.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -232,9 +233,15 @@ fun TallyScreen(
                             }
                             .combinedClickable(
                                 enabled = editable,
-                                onClick = {},
+                                onClick = {
+                                    if (preferences.vibrationEnabled) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    viewModel.adjust(periodId, row.elementId, 1, "INCREMENT")
+                                },
                                 onLongClick = { selected = row }
                             )
+
                     ) {
                         Column(
                             Modifier.fillMaxSize().padding(top = 16.dp, start = 12.dp, end = 12.dp),

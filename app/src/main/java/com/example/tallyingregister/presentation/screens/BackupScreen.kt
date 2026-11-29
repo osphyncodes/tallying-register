@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -50,6 +51,7 @@ fun BackupScreen(viewModel: RegisterViewModel, onBack: () -> Unit) {
     var pendingPassword by remember { mutableStateOf<CharArray?>(null) }
     var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var restorePassword by remember { mutableStateOf("") }
+    var operationInProgress by remember { mutableStateOf(false) }
 
     val createBackup = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -57,17 +59,22 @@ fun BackupScreen(viewModel: RegisterViewModel, onBack: () -> Unit) {
         val password = pendingPassword
         pendingPassword = null
         if (uri != null) {
+            operationInProgress = true
             scope.launch {
                 try {
                     val output = withContext(Dispatchers.IO) {
-                        context.contentResolver.openOutputStream(uri)
+                        context.contentResolver.openOutputStream(uri, "w")
                             ?: error("Unable to open the selected backup location.")
                     }
-                    viewModel.createBackup(output, password) {
-                        viewModel.reportMessage("Backup created successfully.")
-                    }
+                    viewModel.createBackup(
+                        output = output,
+                        password = password,
+                        onSuccess = { viewModel.reportMessage("Backup created successfully.") },
+                        onFinished = { operationInProgress = false }
+                    )
                 } catch (exception: Exception) {
                     password?.fill('\u0000')
+                    operationInProgress = false
                     viewModel.reportMessage(exception.message ?: "Backup export failed.")
                 }
             }
@@ -105,17 +112,28 @@ fun BackupScreen(viewModel: RegisterViewModel, onBack: () -> Unit) {
             )
             Button(
                 onClick = { exportDialog = true },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !operationInProgress
             ) {
                 Icon(Icons.Default.CloudDownload, contentDescription = null)
                 Text("Create backup", Modifier.padding(start = 8.dp))
             }
             Button(
                 onClick = { chooseBackup.launch(arrayOf("application/json", "application/*")) },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !operationInProgress
             ) {
                 Icon(Icons.Default.UploadFile, contentDescription = null)
                 Text("Restore backup", Modifier.padding(start = 8.dp))
+            }
+            if (operationInProgress) {
+                androidx.compose.foundation.layout.Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator()
+                    Text("Processing backup…")
+                }
             }
             Text(
                 "Restore replaces all existing local register data after confirmation. Encrypted backups use AES-GCM with a password that is never stored by the app.",
@@ -126,7 +144,7 @@ fun BackupScreen(viewModel: RegisterViewModel, onBack: () -> Unit) {
 
     if (exportDialog) {
         AlertDialog(
-            onDismissRequest = { exportDialog = false },
+            onDismissRequest = { if (!operationInProgress) exportDialog = false },
             title = { Text("Create local backup") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -168,7 +186,12 @@ fun BackupScreen(viewModel: RegisterViewModel, onBack: () -> Unit) {
 
     restoreUri?.let { uri ->
         AlertDialog(
-            onDismissRequest = { restoreUri = null; restorePassword = "" },
+            onDismissRequest = {
+                if (!operationInProgress) {
+                    restoreUri = null
+                    restorePassword = ""
+                }
+            },
             title = { Text("Replace local data?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -186,6 +209,7 @@ fun BackupScreen(viewModel: RegisterViewModel, onBack: () -> Unit) {
                 TextButton(onClick = {
                     val pass = restorePassword.takeIf { it.isNotEmpty() }?.toCharArray()
                     restorePassword = ""
+                    operationInProgress = true
                     restoreUri = null
                     scope.launch {
                         try {
@@ -194,18 +218,25 @@ fun BackupScreen(viewModel: RegisterViewModel, onBack: () -> Unit) {
                                     ?: error("Unable to read the selected backup.")
                                 input.use { readLimited(it, BackupService.MAX_BACKUP_SIZE) }
                             }
-                            viewModel.restoreBackup(bytes, pass) {
-                                viewModel.reportMessage("Backup restored successfully.")
-                            }
+                            viewModel.restoreBackup(
+                                input = bytes,
+                                password = pass,
+                                onSuccess = { viewModel.reportMessage("Backup restored successfully.") },
+                                onFinished = { operationInProgress = false }
+                            )
                         } catch (exception: Exception) {
                             pass?.fill('\u0000')
+                            operationInProgress = false
                             viewModel.reportMessage(exception.message ?: "Backup restore failed.")
                         }
                     }
                 }) { Text("Replace data") }
             },
             dismissButton = {
-                TextButton(onClick = { restoreUri = null; restorePassword = "" }) { Text("Cancel") }
+                TextButton(
+                    enabled = !operationInProgress,
+                    onClick = { restoreUri = null; restorePassword = "" }
+                ) { Text("Cancel") }
             }
         )
     }

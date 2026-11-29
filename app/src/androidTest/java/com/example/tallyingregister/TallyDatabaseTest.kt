@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.tallyingregister.data.TallyRepository
 import com.example.tallyingregister.data.backup.BackupService
+import com.example.tallyingregister.data.export.ReportExportData
+import com.example.tallyingregister.data.export.ReportExporter
 import com.example.tallyingregister.data.local.PeriodStatus
 import com.example.tallyingregister.data.local.ProjectEntity
 import com.example.tallyingregister.data.local.ReportingFrequency
@@ -206,6 +208,30 @@ class TallyDatabaseTest {
             throw AssertionError("Wrong password should not restore the backup")
         } catch (_: IllegalStateException) {
             assertEquals(2, database.tallyDao().allProjects().size)
+        }
+
+        @Test
+        fun allReportFormatsWriteToCallerOwnedOutputStreams() {
+            val report = ReportExportData(
+                projectName = "Report",
+                frequency = "DAILY",
+                periodKey = "29 Nov 2026",
+                status = "OPEN",
+                sections = emptyList(),
+                elements = emptyList(),
+                overallTotal = 0
+            )
+            val csv = ByteArrayOutputStream()
+            ReportExporter.writeCsv(report, csv)
+            assertTrue(csv.toByteArray().isNotEmpty())
+
+            val xlsx = ByteArrayOutputStream()
+            ReportExporter.writeXlsx(report, xlsx)
+            assertTrue(xlsx.toByteArray().isNotEmpty())
+
+            val pdf = ByteArrayOutputStream()
+            ReportExporter.writePdf(report, pdf)
+            assertTrue(pdf.toByteArray().toString(Charsets.US_ASCII).startsWith("%PDF"))
         }
 
         service.restoreBackup(backup, "correct horse".toCharArray())

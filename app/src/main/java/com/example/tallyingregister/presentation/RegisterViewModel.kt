@@ -272,24 +272,41 @@ class RegisterViewModel(
         }
     fun setBiometricEnabled(enabled: Boolean) =
         launchAction { preferencesRepository.setBiometricEnabled(enabled) }
-    fun createBackup(output: OutputStream, password: CharArray?, onSuccess: () -> Unit) =
-        launchAction(onSuccess) {
-            try {
-                withContext(Dispatchers.IO) {
-                    output.use { backupService.writeBackup(it, password) }
-                }
-            } finally {
-                password?.fill('\u0000')
+    fun createBackup(
+        output: OutputStream,
+        password: CharArray?,
+        onSuccess: () -> Unit,
+        onFinished: () -> Unit = {}
+    ) = viewModelScope.launch {
+        try {
+            withContext(Dispatchers.IO) {
+                output.use { backupService.writeBackup(it, password) }
             }
+            onSuccess()
+        } catch (exception: Exception) {
+            messageChannel.send(exception.message ?: "Backup export failed.")
+        } finally {
+            password?.fill('\u0000')
+            onFinished()
         }
-    fun restoreBackup(input: ByteArray, password: CharArray?, onSuccess: () -> Unit) =
-        launchAction(onSuccess) {
-            try {
-                withContext(Dispatchers.IO) { backupService.restoreBackup(input, password) }
-            } finally {
-                password?.fill('\u0000')
-            }
+    }
+
+    fun restoreBackup(
+        input: ByteArray,
+        password: CharArray?,
+        onSuccess: () -> Unit,
+        onFinished: () -> Unit = {}
+    ) = viewModelScope.launch {
+        try {
+            withContext(Dispatchers.IO) { backupService.restoreBackup(input, password) }
+            onSuccess()
+        } catch (exception: Exception) {
+            messageChannel.send(exception.message ?: "Backup restore failed.")
+        } finally {
+            password?.fill('\u0000')
+            onFinished()
         }
+    }
     fun createFromTemplate(
         templateId: Long,
         name: String,
